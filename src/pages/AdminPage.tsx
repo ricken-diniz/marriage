@@ -898,13 +898,18 @@ type PresenceConfirmationTablesProps = {
 function PresenceConfirmationTables({ convidados, companhias, nomeDoConvidado }: PresenceConfirmationTablesProps) {
   const [buscaConfirmados, setBuscaConfirmados] = useState('')
   const [buscaNaoConfirmados, setBuscaNaoConfirmados] = useState('')
+  const [buscaNaoRespondidos, setBuscaNaoRespondidos] = useState('')
   const confirmados = [
     ...convidados.filter((convidado) => convidado.confirmacao_presenca === true).map((convidado) => ({ nome: convidado.nome, tipo: 'Convidado' })),
     ...companhias.filter((companhia) => companhia.confirmacao_presenca === true).map((companhia) => ({ nome: companhia.nome, tipo: `Companhia de ${nomeDoConvidado(companhia.convidado_id)}` })),
   ]
   const naoConfirmados = [
-    ...convidados.filter((convidado) => convidado.confirmacao_presenca !== true).map((convidado) => ({ nome: convidado.nome, tipo: 'Convidado' })),
-    ...companhias.filter((companhia) => companhia.confirmacao_presenca !== true).map((companhia) => ({ nome: companhia.nome, tipo: `Companhia de ${nomeDoConvidado(companhia.convidado_id)}` })),
+    ...convidados.filter((convidado) => convidado.confirmacao_presenca === false).map((convidado) => ({ nome: convidado.nome, tipo: 'Convidado' })),
+    ...companhias.filter((companhia) => companhia.confirmacao_presenca === false).map((companhia) => ({ nome: companhia.nome, tipo: `Companhia de ${nomeDoConvidado(companhia.convidado_id)}` })),
+  ]
+  const naoRespondeu = [
+    ...convidados.filter((convidado) => convidado.confirmacao_presenca === null).map((convidado) => ({ nome: convidado.nome, tipo: 'Convidado' })),
+    ...companhias.filter((companhia) => companhia.confirmacao_presenca === null).map((companhia) => ({ nome: companhia.nome, tipo: `Companhia de ${nomeDoConvidado(companhia.convidado_id)}` })),
   ]
 
   function tabela(titulo: string, pessoas: { nome: string; tipo: string }[], busca: string, alterarBusca: (valor: string) => void) {
@@ -930,7 +935,8 @@ function PresenceConfirmationTables({ convidados, companhias, nomeDoConvidado }:
     </div>
     <div className="presence-tables">
       {tabela('Confirmados', confirmados, buscaConfirmados, setBuscaConfirmados)}
-      {tabela('Não confirmados', naoConfirmados, buscaNaoConfirmados, setBuscaNaoConfirmados)}
+      {tabela('Confirmou que não irá', naoConfirmados, buscaNaoConfirmados, setBuscaNaoConfirmados)}
+      {tabela('Não respondeu', naoRespondeu, buscaNaoRespondidos, setBuscaNaoRespondidos)}
     </div>
   </section>
 }
