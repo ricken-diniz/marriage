@@ -71,7 +71,7 @@ function MainApp() {
         if (notificacaoTimer.current) clearTimeout(notificacaoTimer.current)
     }, [])
 
-    function mostrarNotificacaoPresenca(confirmacao: boolean) {
+    function mostrarNotificacaoPresenca(confirmacao: boolean | null) {
         if (notificacaoTimer.current) clearTimeout(notificacaoTimer.current)
         setNotificacaoPresenca({
             tipo: confirmacao ? 'confirmada' : 'recusada',
@@ -85,7 +85,7 @@ function MainApp() {
         }, 8000)
     }
 
-    async function confirmarPresenca(confirmacao: boolean) {
+    async function confirmarPresenca(confirmacao: boolean | null) {
         if (!convidado) return
         setSalvando(true)
         setErro(null)
@@ -101,7 +101,7 @@ function MainApp() {
         setSalvando(false)
     }
 
-    async function confirmarCompanhia(companhia: Companhia, confirmacao: boolean) {
+    async function confirmarCompanhia(companhia: Companhia, confirmacao: boolean | null) {
         setSalvando(true)
         setErro(null)
         const { error: saveError } = await supabase
@@ -160,6 +160,7 @@ function MainApp() {
                 <div>
                     <h1>Que alegria ter você com a gente, {convidado?.nome}.</h1>
                     <p>Preparamos tudo com muito carinho, e pensamentos em cada detalhe, para celebrar o amor ao lado de quem realmente importa. Venha viver conosco um pedaço desse sonho!</p>
+                    <p>A seguir, você pode confirmar a sua presença e a presença das companhias que irão com você. É importante que você confirme a presença das pessoas que vão contigo, pois eles não tem um acesso único ao site.</p>
                 </div>
                 <button className="button button-quiet" type="button" onClick={() => void sair()}>Sair</button>
             </header>
@@ -170,8 +171,29 @@ function MainApp() {
             <section className="home-actions" aria-label="Ações do convite">
                 <div className="home-action-copy"><span className="admin-kicker">Presença</span><h2>{convidado?.confirmacao_presenca === true ? 'Você confirmou presença.' : 'Vamos celebrar juntos?'}</h2></div>
                 <div className="home-action-buttons">
-                    <button className="button button-primary" type="button" disabled={salvando || convidado?.confirmacao_presenca === true} onClick={() => void confirmarPresenca(true)}>Com certeza eu vou!</button>
-                    <button className="button button-quiet" type="button" disabled={salvando || convidado?.confirmacao_presenca === false} onClick={() => void confirmarPresenca(false)}>Infelizmente não poderei ir</button>
+                <div className={`rsvp-select-wrapper status-${String(convidado?.confirmacao_presenca)}`}>
+                    <select
+                    aria-label="Confirmação de presença"
+                    disabled={salvando}
+                    value={
+                        convidado?.confirmacao_presenca === null || convidado?.confirmacao_presenca === undefined
+                        ? ""
+                        : String(convidado.confirmacao_presenca)
+                    }
+                    onChange={(e) => {
+                        const valor = e.target.value;
+                        if (valor === "true") void confirmarPresenca(true);
+                        else if (valor === "false") void confirmarPresenca(false);
+                        // else void confirmarPresenca(null); // Caso queira permitir voltar para pendente
+                    }}
+                    >
+                    <option value="" disabled={convidado?.confirmacao_presenca !== null}>
+                        ⏳ Responder convite...
+                    </option>
+                    <option value="true">Com certeza eu vou!</option>
+                    <option value="false">Infelizmente não poderei ir</option>
+                    </select>
+                </div>
                 </div>
             </section>
 
@@ -193,8 +215,8 @@ function MainApp() {
                 </div>
 
                 <aside className="home-side-actions">
+                    <button className="home-navigation-button" type="button" onClick={() => setModalCompanhias(true)}><span><small>Confirme a presença dos seus acompanhantes</small><strong>Ver companhias ({companhias.length})</strong></span><b aria-hidden="true">+</b></button>
                     <button className="home-navigation-button" type="button" onClick={() => setPagina('presentes')}><span><small>Lista de presentes</small><strong>Escolha como nos abençoar</strong></span><b aria-hidden="true">→</b></button>
-                    <button className="home-navigation-button" type="button" onClick={() => setModalCompanhias(true)}><span><small>Seu convite</small><strong>Ver companhias ({companhias.length})</strong></span><b aria-hidden="true">+</b></button>
                 </aside>
             </section>
 
@@ -204,7 +226,36 @@ function MainApp() {
                     <span className="admin-kicker">Seu convite</span>
                     <h2 id="companions-title">Quem vem com você?</h2>
                     <div className="companions-list">
-                        {companhias.map((companhia) => <div className="companion-item" key={companhia.id}><div><strong>{companhia.nome}</strong><span>{companhia.confirmacao_presenca === true ? 'Presença confirmada!' : companhia.confirmacao_presenca === false ? 'A presença não foi confirmada, clique no botão para alterar.' : 'Aguardando confirmação'}</span></div><button type="button" disabled={salvando} onClick={() => void confirmarCompanhia(companhia, companhia.confirmacao_presenca !== true)} style={{backgroundColor: companhia.confirmacao_presenca === true ? '#dc2626' : undefined, color: companhia.confirmacao_presenca === true ? '#ffffff' : undefined,}}>{companhia.confirmacao_presenca === true ? 'Cancelar' : 'Confirmar'}</button></div>)}
+                        {
+                            companhias.map((companhia) => <div className="companion-item" key={companhia.id}>
+                                <div>
+                                    <strong>{companhia.nome}</strong><span>{companhia.confirmacao_presenca === true ? 'Presença confirmada!' : companhia.confirmacao_presenca === false ? 'Clique no botão para alterar a presença.' : 'Aguardando confirmação'}</span>
+                                </div>
+                                <div className={`rsvp-select-wrapper rsvp-companhia status-${String(companhia?.confirmacao_presenca)}`}>
+                                    <select
+                                    aria-label="Confirmação de presença"
+                                    disabled={salvando}
+                                    value={
+                                        companhia?.confirmacao_presenca === null || companhia?.confirmacao_presenca === undefined
+                                        ? ""
+                                        : String(companhia.confirmacao_presenca)
+                                    }
+                                    onChange={(e) => {
+                                        const valor = e.target.value;
+                                        if (valor === "true") void confirmarCompanhia(companhia, true);
+                                        else if (valor === "false") void confirmarCompanhia(companhia, false);
+                                        // else void confirmarCompanhia(companhia, null); // Caso queira permitir voltar para pendente
+                                    }}
+                                    >
+                                    <option value="" disabled={companhia?.confirmacao_presenca !== null}>
+                                        ⏳ Responder convite...
+                                    </option>
+                                    <option value="true">Confirmada</option>
+                                    <option value="false">Não irá</option>
+                                    </select>
+                                </div>
+                            </div>)
+                        }
                         {!companhias.length && <p className="empty-state">Você não possui companhias neste convite.</p>}
                     </div>
                 </section>
