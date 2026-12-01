@@ -495,23 +495,35 @@ Link de acesso: ${linkSite}`
     return mensagem;
   }
 
-//   function mensagemLembreteCompanhia(convidado: Convidado) {
-//     const codigo = codigosConvidados[convidado.id] ?? ''
-//     const linkSite = `https://www.casamentojn.com/?${new URLSearchParams({ codigo }).toString()}`
-//     return `Querido(a) ${convidado.nome},
-// Vi que você ainda não respondeu o convite de alguma de suas companhias...
-// Fizemos uma pequena atualização no site para ficar mais fácil de entender a confirmação, e, por isso, queria lhe pedir para confirmar as pessoas que vão com você, indicando se elas vão ou não.
+  function mensagemLembreteCompanhia(convidado: Convidado) {
+    let companhiasNaoConfirmadas: Companhia[] = [];
+    companhias.forEach(comp => {
+      if(comp.convidado_id === convidado.id && comp.confirmacao_presenca === null){
+        companhiasNaoConfirmadas.push(comp);
+      }
+    });  
+    const codigo = codigosConvidados[convidado.id] ?? ''
+    const linkSite = `https://www.casamentojn.com/?${new URLSearchParams({ codigo }).toString()}`
+    let mensagem = `Olá, ${convidado.nome}!
+Vi que você ainda não confirmou a presença de todos os convidados que vão com você no nosso casamento.
+    
+É importante que você confirme a presença das pessoas da sua família (acompanhantes) que estão no seu convite para que possamos organizar tudo direitinho para recebê-los. Por favor, confirme a presença de todos pelo site até o final do dia de hoje.`
 
-// Para ver seus acompanhantes, tem a área de "Ver companhias". Caso realmente não forem comparacer o casamento, tudo bem! Só selecionar a opção "Não irá" para podermos nos organizar.
+    if (companhiasNaoConfirmadas.length > 0) {
+      mensagem += `
 
-// Se tiver dificuldades, entre em contato comigo que ajudo! Lembre-se também de confirmar a presença das pessoas que vão com você na área de companhias.
+Você ainda não confirmou a presença de ${companhiasNaoConfirmadas.length} companhia(s) que vão com você: \n${companhiasNaoConfirmadas.map(comp => `- ${comp.nome}`).join('\n')}`
+    }
 
-// O acesso ao site continua da mesma forma, por meio da sua chave individual.
-// Código de acesso: ${codigo}
-// Solicitamos que confirme sua presença por lá até o dia 30/11/2026. Esperamos por você para vivermos esse dia juntos!
+    mensagem += `
 
-// ${linkSite}`
-//   }
+Se tiver qualquer dúvida sobre como usar o site ou fazer a confirmação dos convites, é só me chamar por aqui que eu ajudo! Muito obrigada e nos vemos lá! 💍✨
+
+Código de acesso: ${codigo}
+Link de acesso: ${linkSite}`
+
+    return mensagem;
+  }
 
   async function marcarConviteComoEnviado(convidado: Convidado) {
     if (convidado.recebeu_convite) return
@@ -836,7 +848,7 @@ Cada gesto de carinho é muito especial para nós. Muito obrigado por fazer part
 
           {aba === 'contribuicoes' && (
             <section className="confirmation-section">
-              <PresenceConfirmationTables convidados={convidados} companhias={companhias} nomeDoConvidado={nomeDoConvidado} mensagemLembrete={mensagemLembrete} lembrarConviteWhatsApp={lembrarConviteWhatsApp} />
+              <PresenceConfirmationTables convidados={convidados} companhias={companhias} nomeDoConvidado={nomeDoConvidado} mensagemLembrete={mensagemLembrete} lembrarConviteWhatsApp={lembrarConviteWhatsApp} mensagemLembreteCompanhia={mensagemLembreteCompanhia} />
               <div className="section-intro">
                 <span className="admin-kicker">Recebimentos</span>
                 <h2>Confirme o que já chegou</h2>
@@ -959,13 +971,15 @@ type PresenceConfirmationTablesProps = {
   companhias: Companhia[]
   nomeDoConvidado: (id: string) => string
   mensagemLembrete: (convidado: Convidado) => string
+  mensagemLembreteCompanhia: (convidado: Convidado) => string
   lembrarConviteWhatsApp: (event: React.MouseEvent<HTMLAnchorElement>, mensagem: string | null, telefone: string | null) => void
 }
 
-function PresenceConfirmationTables({ convidados, companhias, nomeDoConvidado, mensagemLembrete, lembrarConviteWhatsApp }: PresenceConfirmationTablesProps) {
+function PresenceConfirmationTables({ convidados, companhias, nomeDoConvidado, mensagemLembrete, mensagemLembreteCompanhia, lembrarConviteWhatsApp }: PresenceConfirmationTablesProps) {
   const [buscaConfirmados, setBuscaConfirmados] = useState('')
   const [buscaNaoConfirmados, setBuscaNaoConfirmados] = useState('')
   const [buscaNaoRespondidos, setBuscaNaoRespondidos] = useState('')
+  const [buscaConfirmadosNaoConfirmouCompanhia, setBuscaConfirmadosNaoConfirmouCompanhia] = useState('')
   const confirmados = [
     ...convidados.filter((convidado) => convidado.confirmacao_presenca === true).map((convidado) => ({ nome: convidado.nome, tipo: 'Convidado' })),
     ...companhias.filter((companhia) => companhia.confirmacao_presenca === true).map((companhia) => ({ nome: companhia.nome, tipo: `Companhia de ${nomeDoConvidado(companhia.convidado_id)}` })),
@@ -978,6 +992,14 @@ function PresenceConfirmationTables({ convidados, companhias, nomeDoConvidado, m
     ...convidados.filter((convidado) => convidado.confirmacao_presenca === null).map((convidado) => ({ nome: convidado.nome, tipo: 'Convidado', lembrar: mensagemLembrete(convidado), telefone: convidado.telefone })),
     ...companhias.filter((companhia) => companhia.confirmacao_presenca === null).map((companhia) => ({ nome: companhia.nome, tipo: `Companhia de ${nomeDoConvidado(companhia.convidado_id)}`, lembrar: null, telefone: null })),
   ]
+  const naoConfirmouCompanhia = [
+    ...convidados.filter((convidado) => convidado.confirmacao_presenca === true && verificaSeConfirmouCompanhia(convidado.id)).map((convidado) => ({ nome: convidado.nome, tipo: 'Convidado', lembrar: mensagemLembreteCompanhia(convidado), telefone: convidado.telefone })),
+  ]
+
+  function verificaSeConfirmouCompanhia(convidadoId: string) {
+    const companhiaConfirmada = companhias.some((companhia) => companhia.convidado_id === convidadoId && companhia.confirmacao_presenca === null)
+    return companhiaConfirmada
+  }
 
   function tabela(titulo: string, pessoas: { nome: string; tipo: string }[], busca: string, alterarBusca: (valor: string) => void) {
     const buscaNormalizada = busca.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase()
@@ -1022,6 +1044,7 @@ function PresenceConfirmationTables({ convidados, companhias, nomeDoConvidado, m
       {tabela('Confirmados', confirmados, buscaConfirmados, setBuscaConfirmados)}
       {tabela('Confirmou que não irá', naoConfirmados, buscaNaoConfirmados, setBuscaNaoConfirmados)}
       {tabelaNaoRespondida('Não respondeu', naoRespondeu, buscaNaoRespondidos, setBuscaNaoRespondidos)}
+      {tabelaNaoRespondida('Convidado confirmado que não confirmou companhia', naoConfirmouCompanhia, buscaConfirmadosNaoConfirmouCompanhia, setBuscaConfirmadosNaoConfirmouCompanhia)}
     </div>
   </section>
 }
