@@ -465,6 +465,54 @@ Solicitamos que confirme sua presença por lá até o dia 30/11/2026. Esperamos 
 ${linkSite}`
   }
 
+  function mensagemLembrete(convidado: Convidado) {
+    let companhiasNaoConfirmadas: Companhia[] = [];
+    companhias.forEach(comp => {
+      if(comp.convidado_id === convidado.id && comp.confirmacao_presenca === null){
+        companhiasNaoConfirmadas.push(comp);
+      }
+    });  
+    const codigo = codigosConvidados[convidado.id] ?? ''
+    const linkSite = `https://www.casamentojn.com/?${new URLSearchParams({ codigo }).toString()}`
+    let mensagem = `Olá, ${convidado.nome}!
+Passando para lembrar que hoje encerra o prazo para confirmação de presença no nosso casamento.
+Para garantirmos tudo organizado para receber vocês, pedimos que confirme sua presença pelo site até o final do dia de hoje.
+
+⚠️ Lembrete: por favor, não esqueça de marcar e confirmar também o nome de cada pessoa da família (acompanhantes) que está no seu convite.`
+
+    if (companhiasNaoConfirmadas.length > 0) {
+      mensagem += `
+Você ainda não confirmou a presença de ${companhiasNaoConfirmadas.length} companhia(s) que vão com você: \n${companhiasNaoConfirmadas.map(comp => `- ${comp.nome}`).join('\n')}`
+    }
+
+    mensagem += `
+
+Se tiver qualquer dúvida sobre como usar o site ou fazer a confirmação dos convites, é só me chamar por aqui que eu ajudo! Muito obrigada e nos vemos lá! 💍✨
+
+Código de acesso: ${codigo}
+Link de acesso: ${linkSite}`
+
+    return mensagem;
+  }
+
+//   function mensagemLembreteCompanhia(convidado: Convidado) {
+//     const codigo = codigosConvidados[convidado.id] ?? ''
+//     const linkSite = `https://www.casamentojn.com/?${new URLSearchParams({ codigo }).toString()}`
+//     return `Querido(a) ${convidado.nome},
+// Vi que você ainda não respondeu o convite de alguma de suas companhias...
+// Fizemos uma pequena atualização no site para ficar mais fácil de entender a confirmação, e, por isso, queria lhe pedir para confirmar as pessoas que vão com você, indicando se elas vão ou não.
+
+// Para ver seus acompanhantes, tem a área de "Ver companhias". Caso realmente não forem comparacer o casamento, tudo bem! Só selecionar a opção "Não irá" para podermos nos organizar.
+
+// Se tiver dificuldades, entre em contato comigo que ajudo! Lembre-se também de confirmar a presença das pessoas que vão com você na área de companhias.
+
+// O acesso ao site continua da mesma forma, por meio da sua chave individual.
+// Código de acesso: ${codigo}
+// Solicitamos que confirme sua presença por lá até o dia 30/11/2026. Esperamos por você para vivermos esse dia juntos!
+
+// ${linkSite}`
+//   }
+
   async function marcarConviteComoEnviado(convidado: Convidado) {
     if (convidado.recebeu_convite) return
     setSalvando(true)
@@ -490,6 +538,23 @@ ${linkSite}`
     const url = `https://wa.me/55${telefone}?text=${encodeURIComponent(mensagemConvite(convidado))}`
     window.location.assign(url)
     void marcarConviteComoEnviado(convidado)
+  }
+
+  function lembrarConviteWhatsApp(event: MouseEvent<HTMLAnchorElement>, mensagem: string | null, telefone: string | null) {
+    const telefoneFormatado = somenteNumeros(telefone ?? '')
+    if (salvando || !telefone) {
+      event.preventDefault()
+      if (!telefone) setErro('Cadastre um telefone para abrir o convite no WhatsApp.')
+      return
+    }
+    if (!mensagem) {
+      event.preventDefault()
+      setErro('Cadastre uma mensagem para enviar o lembrete no WhatsApp.')
+      return
+    }
+    event.preventDefault()
+    const url = `https://wa.me/55${telefoneFormatado}?text=${encodeURIComponent(mensagem)}`
+    window.location.assign(url)
   }
 
   function contribuicoesPendentes(convidadoId: string) {
@@ -771,7 +836,7 @@ Cada gesto de carinho é muito especial para nós. Muito obrigado por fazer part
 
           {aba === 'contribuicoes' && (
             <section className="confirmation-section">
-              <PresenceConfirmationTables convidados={convidados} companhias={companhias} nomeDoConvidado={nomeDoConvidado} />
+              <PresenceConfirmationTables convidados={convidados} companhias={companhias} nomeDoConvidado={nomeDoConvidado} mensagemLembrete={mensagemLembrete} lembrarConviteWhatsApp={lembrarConviteWhatsApp} />
               <div className="section-intro">
                 <span className="admin-kicker">Recebimentos</span>
                 <h2>Confirme o que já chegou</h2>
@@ -893,9 +958,11 @@ type PresenceConfirmationTablesProps = {
   convidados: Convidado[]
   companhias: Companhia[]
   nomeDoConvidado: (id: string) => string
+  mensagemLembrete: (convidado: Convidado) => string
+  lembrarConviteWhatsApp: (event: React.MouseEvent<HTMLAnchorElement>, mensagem: string | null, telefone: string | null) => void
 }
 
-function PresenceConfirmationTables({ convidados, companhias, nomeDoConvidado }: PresenceConfirmationTablesProps) {
+function PresenceConfirmationTables({ convidados, companhias, nomeDoConvidado, mensagemLembrete, lembrarConviteWhatsApp }: PresenceConfirmationTablesProps) {
   const [buscaConfirmados, setBuscaConfirmados] = useState('')
   const [buscaNaoConfirmados, setBuscaNaoConfirmados] = useState('')
   const [buscaNaoRespondidos, setBuscaNaoRespondidos] = useState('')
@@ -908,8 +975,8 @@ function PresenceConfirmationTables({ convidados, companhias, nomeDoConvidado }:
     ...companhias.filter((companhia) => companhia.confirmacao_presenca === false).map((companhia) => ({ nome: companhia.nome, tipo: `Companhia de ${nomeDoConvidado(companhia.convidado_id)}` })),
   ]
   const naoRespondeu = [
-    ...convidados.filter((convidado) => convidado.confirmacao_presenca === null).map((convidado) => ({ nome: convidado.nome, tipo: 'Convidado' })),
-    ...companhias.filter((companhia) => companhia.confirmacao_presenca === null).map((companhia) => ({ nome: companhia.nome, tipo: `Companhia de ${nomeDoConvidado(companhia.convidado_id)}` })),
+    ...convidados.filter((convidado) => convidado.confirmacao_presenca === null).map((convidado) => ({ nome: convidado.nome, tipo: 'Convidado', lembrar: mensagemLembrete(convidado), telefone: convidado.telefone })),
+    ...companhias.filter((companhia) => companhia.confirmacao_presenca === null).map((companhia) => ({ nome: companhia.nome, tipo: `Companhia de ${nomeDoConvidado(companhia.convidado_id)}`, lembrar: null, telefone: null })),
   ]
 
   function tabela(titulo: string, pessoas: { nome: string; tipo: string }[], busca: string, alterarBusca: (valor: string) => void) {
@@ -927,6 +994,24 @@ function PresenceConfirmationTables({ convidados, companhias, nomeDoConvidado }:
     </div>
   }
 
+  function tabelaNaoRespondida(titulo: string, pessoas: { nome: string; tipo: string, lembrar: string | null, telefone: string | null }[], busca: string, alterarBusca: (valor: string) => void) {
+    const buscaNormalizada = busca.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase()
+    const pessoasFiltradas = pessoas.filter((pessoa) => pessoa.nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().includes(buscaNormalizada))
+
+    return <div className="presence-table-block">
+      <div className="presence-table-heading"><h2>{titulo}</h2><span>{pessoasFiltradas.length}</span></div>
+      <label className="list-search presence-table-search"><input type="search" aria-label={`Pesquisar ${titulo.toLocaleLowerCase()} por nome`} value={busca} onChange={(event) => alterarBusca(event.target.value)} placeholder="Nome da pessoa" /></label>
+      <div className="presence-table" role="table" aria-label={titulo}>
+        <div className="presence-table-row presence-table-header" role="row"><span role="columnheader">Nome</span><span role="columnheader">Tipo</span></div>
+        {pessoasFiltradas.map((pessoa) => <div className="presence-table-row" role="row" key={`${pessoa.tipo}-${pessoa.nome}`}><strong role="cell">{pessoa.nome}</strong><span role="cell">{pessoa.tipo}</span>
+        {pessoa.lembrar !== null && (
+          <a className={`guest-status-button`} style={{ backgroundColor: '#B3CEE5', color: '#000066', borderColor: '#000066' }} href={pessoa.telefone ? `https://wa.me/55${pessoa.telefone}?text=${encodeURIComponent(pessoa.lembrar)}` : undefined} onClick={(event) => lembrarConviteWhatsApp(event, pessoa.lembrar, pessoa.telefone)}>Lembrar</a>
+        )}</div>)}
+        {!pessoasFiltradas.length && <p className="empty-state">{pessoas.length ? 'Nenhuma pessoa encontrada.' : 'Nenhuma pessoa nesta tabela.'}</p>}
+      </div>
+    </div>
+  }
+
   return <section className="presence-confirmation-section">
     <div className="section-intro">
       <span className="admin-kicker">Presença</span>
@@ -936,7 +1021,7 @@ function PresenceConfirmationTables({ convidados, companhias, nomeDoConvidado }:
     <div className="presence-tables">
       {tabela('Confirmados', confirmados, buscaConfirmados, setBuscaConfirmados)}
       {tabela('Confirmou que não irá', naoConfirmados, buscaNaoConfirmados, setBuscaNaoConfirmados)}
-      {tabela('Não respondeu', naoRespondeu, buscaNaoRespondidos, setBuscaNaoRespondidos)}
+      {tabelaNaoRespondida('Não respondeu', naoRespondeu, buscaNaoRespondidos, setBuscaNaoRespondidos)}
     </div>
   </section>
 }
