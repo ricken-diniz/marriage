@@ -1161,8 +1161,8 @@ function PresenceConfirmationTables({ convidados, companhias, nomeDoConvidado, m
   const [buscaNaoRespondidos, setBuscaNaoRespondidos] = useState('')
   const [buscaConfirmadosNaoConfirmouCompanhia, setBuscaConfirmadosNaoConfirmouCompanhia] = useState('')
   const confirmados = [
-    ...convidados.filter((convidado) => convidado.confirmacao_presenca === true).map((convidado) => ({ nome: convidado.nome, tipo: 'Convidado' })),
-    ...companhias.filter((companhia) => companhia.confirmacao_presenca === true).map((companhia) => ({ nome: companhia.nome, tipo: `Companhia de ${nomeDoConvidado(companhia.convidado_id)}` })),
+    ...convidados.filter((convidado) => convidado.confirmacao_presenca === true).map((convidado) => ({ nome: convidado.nome, tipo: 'Convidado', telefone: convidado.telefone })),
+    ...companhias.filter((companhia) => companhia.confirmacao_presenca === true).map((companhia) => ({ nome: companhia.nome, tipo: `Companhia de ${nomeDoConvidado(companhia.convidado_id)}`, telefone: null })),
   ]
   const naoConfirmados = [
     ...convidados.filter((convidado) => convidado.confirmacao_presenca === false).map((convidado) => ({ nome: convidado.nome, tipo: 'Convidado' })),
@@ -1181,7 +1181,23 @@ function PresenceConfirmationTables({ convidados, companhias, nomeDoConvidado, m
     return companhiaConfirmada
   }
 
-  function tabela(titulo: string, pessoas: { nome: string; tipo: string }[], busca: string, alterarBusca: (valor: string) => void) {
+  function mensagemAvisoBebidas() {
+    const hoje = new Date()
+    const hojeUtc = Date.UTC(hoje.getFullYear(), hoje.getMonth(), hoje.getDate())
+    const casamentoUtc = Date.UTC(2026, 11, 26)
+    const diasRestantes = Math.max(0, Math.ceil((casamentoUtc - hojeUtc) / 86_400_000))
+    const contagem = diasRestantes === 1 ? 'só 1 dia' : `só ${diasRestantes} dias`
+
+    return `Oi, pessoal! Passando para avisar que faltam ${contagem} para o nosso grande dia! 🎉💍
+
+Estamos muito ansiosos e felizes em celebrar esse momento especial com vocês neste sábado. Vai ser lindo!
+
+Um recadinho rápido sobre as bebidas: teremos drinks na festa, mas se alguém preferir levar a sua bebida alcoólica de preferência, fique à vontade! Você pode levar o seu próprio cooler no dia ou, se precisar que já fique geladinha, pode deixar na casa dos avós da noiva até sexta-feira pela manhã que o buffet coloca no freezer para gelar.
+
+Nos vemos sábado! ❤️`
+  }
+
+  function tabela(titulo: string, pessoas: { nome: string; tipo: string; telefone?: string | null }[], busca: string, alterarBusca: (valor: string) => void) {
     const buscaNormalizada = busca.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase()
     const pessoasFiltradas = pessoas.filter((pessoa) => pessoa.nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().includes(buscaNormalizada))
 
@@ -1190,7 +1206,7 @@ function PresenceConfirmationTables({ convidados, companhias, nomeDoConvidado, m
       <label className="list-search presence-table-search"><input type="search" aria-label={`Pesquisar ${titulo.toLocaleLowerCase()} por nome`} value={busca} onChange={(event) => alterarBusca(event.target.value)} placeholder="Nome da pessoa" /></label>
       <div className="presence-table" role="table" aria-label={titulo}>
         <div className="presence-table-row presence-table-header" role="row"><span role="columnheader">Nome</span><span role="columnheader">Tipo</span></div>
-        {pessoasFiltradas.map((pessoa) => <div className="presence-table-row" role="row" key={`${pessoa.tipo}-${pessoa.nome}`}><strong role="cell">{pessoa.nome}</strong><span role="cell">{pessoa.tipo}</span></div>)}
+        {pessoasFiltradas.map((pessoa) => <div className="presence-table-row" role="row" key={`${pessoa.tipo}-${pessoa.nome}`}><strong role="cell">{pessoa.nome}</strong><span role="cell">{pessoa.tipo}</span>{titulo === 'Confirmados' && pessoa.tipo === 'Convidado' && <a className="guest-status-button" aria-disabled={!pessoa.telefone} href={pessoa.telefone ? `https://wa.me/55${pessoa.telefone.replace(/\D/g, '')}?text=${encodeURIComponent(mensagemAvisoBebidas())}` : undefined} onClick={(event) => lembrarConviteWhatsApp(event, mensagemAvisoBebidas(), pessoa.telefone ?? null)}>Aviso das bebidas</a>}</div>)}
         {!pessoasFiltradas.length && <p className="empty-state">{pessoas.length ? 'Nenhuma pessoa encontrada.' : 'Nenhuma pessoa nesta tabela.'}</p>}
       </div>
     </div>
