@@ -12,4 +12,4 @@ printf 'https://SEU-DOMINIO/mural#acesso=%s\n' "$MURAL_ACCESS_TOKEN"
 
 Gere o QR code a partir da URL impressa pelo último comando e mantenha essa URL privada. O fragmento não é enviado ao servidor ao carregar a página; a aplicação o troca por uma autorização nas chamadas da Edge Function e remove o segredo da barra de endereço. Para revogar o QR, gere outro segredo e atualize `MURAL_ACCESS_TOKEN`.
 
-Configure a hospedagem do frontend para encaminhar `/mural` ao `index.html` (SPA fallback). Sem esse rewrite, o host pode responder 404 antes de carregar a aplicação.
+O arquivo `vercel.json` encaminha `/mural` à SPA para que o React resolva a rota, inclusive em acesso direto ou atualização da página. Faça um novo deploy do frontend na Vercel para aplicar essa configuração.
