@@ -217,6 +217,7 @@ function MainApp() {
                 <aside className="home-side-actions">
                     <button className="home-navigation-button" type="button" onClick={() => setModalCompanhias(true)}><span><small>Confirme a presença dos seus acompanhantes</small><strong>Ver companhias ({companhias.length})</strong></span><b aria-hidden="true">+</b></button>
                     <button className="home-navigation-button" type="button" onClick={() => setPagina('presentes')}><span><small>Lista de presentes</small><strong>Escolha como nos abençoar</strong></span><b aria-hidden="true">→</b></button>
+                    <button className="home-navigation-button" type="button" onClick={() => window.location.assign('/mural')}><span><small>Momentos compartilhados</small><strong>Ver mural de fotos</strong></span><b aria-hidden="true">→</b></button>
                 </aside>
             </section>
 

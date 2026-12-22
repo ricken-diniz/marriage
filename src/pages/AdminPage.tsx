@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabaseClient'
 import { alterarCodigoConvidado, criarConvidado, verCodigoConvidado } from '../api/auth'
 import '../App.css'
 
-type Tab = 'convidados' | 'companhias' | 'presentes' | 'contribuicoes' | 'mensagens'
+type Tab = 'convidados' | 'companhias' | 'presentes' | 'contribuicoes' | 'mensagens' | 'fotos-mural'
 type FiltroTelefone = 'todos' | 'com-numero' | 'sem-numero'
 type FiltroStatusConvite = 'todos' | 'recebido' | 'pendente'
 type TipoBuscaConfirmacoes = 'nome' | 'abaixo' | 'acima'
@@ -57,6 +57,13 @@ type Mensagem = {
   convidado: { nome: string }[] | { nome: string } | null
 }
 
+type FotoMuralAdmin = {
+  id: string
+  created_at: string
+  filename: string
+  url: string
+}
+
 type ExclusaoPendente = {
   tabela: 'convidados' | 'companhias' | 'presentes' | 'mensagens'
   id: string
@@ -73,6 +80,14 @@ const MAX_IMAGE_SIZE = 5 * 1024 * 1024
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const STORAGE_IMAGE_PREFIX = '/storage/v1/object/public/presentes/'
 
+async function buscarFotosMuralAdmin() {
+  const { data, error } = await supabase.functions.invoke('mural-fotos', {
+    body: { action: 'admin_list' },
+  })
+  if (error) throw error
+  return (data?.photos ?? []) as FotoMuralAdmin[]
+}
+
 function AdminPage() {
   const [aba, setAba] = useState<Tab>('convidados')
   const [convidados, setConvidados] = useState<Convidado[]>([])
@@ -81,6 +96,11 @@ function AdminPage() {
   const [contribuicoes, setContribuicoes] = useState<Contribuicao[]>([])
   const [contribuicoesLivres, setContribuicoesLivres] = useState<ContribuicaoLivre[]>([])
   const [mensagens, setMensagens] = useState<Mensagem[]>([])
+  const [fotosMural, setFotosMural] = useState<FotoMuralAdmin[]>([])
+  const [fotosMuralSelecionadas, setFotosMuralSelecionadas] = useState<Set<string>>(new Set())
+  const [carregandoFotosMural, setCarregandoFotosMural] = useState(false)
+  const [baixandoFotosMural, setBaixandoFotosMural] = useState(false)
+  const [erroFotosMural, setErroFotosMural] = useState<string | null>(null)
   const [convidadoContribuicoes, setConvidadoContribuicoes] = useState<string | null>(null)
   const [convidadoEditando, setConvidadoEditando] = useState<string | null>(null)
   const [companhiaEditando, setCompanhiaEditando] = useState<string | null>(null)
@@ -182,6 +202,27 @@ function AdminPage() {
 
     void carregarInicialmente()
   }, [])
+
+  useEffect(() => {
+    if (aba !== 'fotos-mural') return
+    let ativo = true
+
+    void buscarFotosMuralAdmin()
+      .then((fotos) => {
+        if (ativo) {
+          setFotosMural(fotos)
+          setFotosMuralSelecionadas(new Set())
+        }
+      })
+      .catch(() => {
+        if (ativo) setErroFotosMural('Não foi possível carregar as fotos do mural.')
+      })
+      .finally(() => {
+        if (ativo) setCarregandoFotosMural(false)
+      })
+
+    return () => { ativo = false }
+  }, [aba])
 
   useEffect(() => () => {
     if (imagemPreviewRef.current) URL.revokeObjectURL(imagemPreviewRef.current)
@@ -665,6 +706,100 @@ Cada gesto de carinho é muito especial para nós. Muito obrigado por fazer part
     requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }
 
+  function alternarSelecaoFotoMural(id: string) {
+    setFotosMuralSelecionadas((atuais) => {
+      const novas = new Set(atuais)
+      if (novas.has(id)) novas.delete(id)
+      else novas.add(id)
+      return novas
+    })
+  }
+
+  function abrirAbaFotosMural() {
+    setCarregandoFotosMural(true)
+    setErroFotosMural(null)
+    setAba('fotos-mural')
+  }
+
+  function alternarSelecaoTodasFotosMural() {
+    setFotosMuralSelecionadas((atuais) => atuais.size === fotosMural.length
+      ? new Set()
+      : new Set(fotosMural.map((foto) => foto.id)))
+  }
+
+  async function baixarFotoMural(foto: FotoMuralAdmin) {
+    setErroFotosMural(null)
+    try {
+      const resposta = await fetch(foto.url)
+      if (!resposta.ok) throw new Error('Download indisponível.')
+      const arquivo = URL.createObjectURL(await resposta.blob())
+      const link = document.createElement('a')
+      link.href = arquivo
+      link.download = foto.filename
+      document.body.append(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(arquivo), 1000)
+    } catch {
+      setErroFotosMural('Não foi possível baixar esta foto. Atualize a lista e tente novamente.')
+    }
+  }
+
+  async function baixarFotosMuralZip(fotos: FotoMuralAdmin[]) {
+    if (!fotos.length) return
+    setBaixandoFotosMural(true)
+    setErroFotosMural(null)
+    try {
+      const { default: JSZip } = await import('jszip')
+      const zip = new JSZip()
+      await Promise.all(fotos.map(async (foto) => {
+        const resposta = await fetch(foto.url)
+        if (!resposta.ok) throw new Error('Download indisponível.')
+        zip.file(foto.filename, await resposta.blob())
+      }))
+      const arquivo = URL.createObjectURL(await zip.generateAsync({ type: 'blob' }))
+      const link = document.createElement('a')
+      link.href = arquivo
+      link.download = `fotos-mural-${new Date().toISOString().slice(0, 10)}.zip`
+      document.body.append(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(arquivo), 1000)
+    } catch {
+      setErroFotosMural('Não foi possível montar o ZIP. Atualize a lista e tente novamente.')
+    } finally {
+      setBaixandoFotosMural(false)
+    }
+  }
+
+  async function excluirFotosMural(ids: string[]) {
+    if (!ids.length) return
+    setSalvando(true)
+    setErroFotosMural(null)
+    const { error: deleteError } = await supabase.functions.invoke('mural-fotos', {
+      body: { action: 'admin_delete', photo_ids: ids },
+    })
+    if (deleteError) {
+      setErroFotosMural('Não foi possível excluir as fotos selecionadas.')
+    } else {
+      setFotosMural((atuais) => atuais.filter((foto) => !ids.includes(foto.id)))
+      setFotosMuralSelecionadas((atuais) => {
+        const novas = new Set(atuais)
+        ids.forEach((id) => novas.delete(id))
+        return novas
+      })
+    }
+    setSalvando(false)
+  }
+
+  function confirmarExclusaoFotoMural(fotos: FotoMuralAdmin[]) {
+    if (!fotos.length) return
+    const descricao = fotos.length === 1 ? 'esta foto' : `estas ${fotos.length} fotos`
+    if (window.confirm(`Excluir ${descricao} permanentemente do mural?`)) {
+      void excluirFotosMural(fotos.map((foto) => foto.id))
+    }
+  }
+
   function editarConvidado(convidado: Convidado) {
     setAba('convidados')
     setConvidadoEditando(convidado.id)
@@ -726,6 +861,9 @@ Cada gesto de carinho é muito especial para nós. Muito obrigado por fazer part
         </button>
         <button className={aba === 'mensagens' ? 'active' : ''} type="button" onClick={() => setAba('mensagens')}>
           Mensagens <span>{mensagens.length}</span>
+        </button>
+        <button className={aba === 'fotos-mural' ? 'active' : ''} type="button" onClick={abrirAbaFotosMural}>
+          Fotos do mural <span>{fotosMural.length}</span>
         </button>
       </nav>
 
@@ -893,6 +1031,48 @@ Cada gesto de carinho é muito especial para nós. Muito obrigado por fazer part
                 })}
                 {!mensagens.length && <p className="empty-state">Nenhuma mensagem publicada.</p>}
               </div>
+            </section>
+          )}
+
+          {aba === 'fotos-mural' && (
+            <section className="photo-admin-section">
+              <div className="section-intro">
+                <span className="admin-kicker">Mural</span>
+                <h2>Fotos compartilhadas</h2>
+                <p>Abra, baixe ou remova as fotos enviadas pelos convidados.</p>
+              </div>
+              {erroFotosMural && <div className="admin-alert" role="alert">{erroFotosMural}</div>}
+              <div className="photo-admin-toolbar">
+                <label className="photo-admin-select-all"><input type="checkbox" checked={fotosMural.length > 0 && fotosMuralSelecionadas.size === fotosMural.length} onChange={alternarSelecaoTodasFotosMural} disabled={!fotosMural.length || carregandoFotosMural} />Selecionar todas</label>
+                <span>{fotosMuralSelecionadas.size} selecionadas</span>
+                <div className="row-actions">
+                  <button type="button" onClick={() => void baixarFotosMuralZip(fotosMural)} disabled={!fotosMural.length || baixandoFotosMural || carregandoFotosMural}>{baixandoFotosMural ? 'Preparando ZIP...' : 'Baixar todas'}</button>
+                  <button type="button" onClick={() => void baixarFotosMuralZip(fotosMural.filter((foto) => fotosMuralSelecionadas.has(foto.id)))} disabled={!fotosMuralSelecionadas.size || baixandoFotosMural}>Baixar selecionadas</button>
+                  <button type="button" onClick={() => confirmarExclusaoFotoMural(fotosMural.filter((foto) => fotosMuralSelecionadas.has(foto.id)))} disabled={!fotosMuralSelecionadas.size || salvando}>Excluir selecionadas</button>
+                </div>
+              </div>
+              {carregandoFotosMural ? (
+                <p className="admin-status">Carregando fotos...</p>
+              ) : (
+                <div className="photo-admin-grid">
+                  {fotosMural.map((foto) => (
+                    <article className="photo-admin-item" key={foto.id}>
+                      <label className="photo-admin-check"><input type="checkbox" checked={fotosMuralSelecionadas.has(foto.id)} onChange={() => alternarSelecaoFotoMural(foto.id)} aria-label={`Selecionar foto de ${new Date(foto.created_at).toLocaleDateString('pt-BR')}`} /></label>
+                      <a className="photo-admin-preview" href={foto.url} target="_blank" rel="noreferrer" aria-label="Abrir foto em tamanho original">
+                        <img src={foto.url} alt={`Foto do mural de ${new Date(foto.created_at).toLocaleDateString('pt-BR')}`} loading="lazy" />
+                      </a>
+                      <div className="photo-admin-item-footer">
+                        <time dateTime={foto.created_at}>{new Date(foto.created_at).toLocaleDateString('pt-BR')}</time>
+                        <div className="row-actions">
+                          <button type="button" onClick={() => void baixarFotoMural(foto)}>Baixar</button>
+                          <button type="button" onClick={() => confirmarExclusaoFotoMural([foto])}>Excluir</button>
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                  {!fotosMural.length && <p className="empty-state">Ainda não há fotos no mural.</p>}
+                </div>
+              )}
             </section>
           )}
         </section>
